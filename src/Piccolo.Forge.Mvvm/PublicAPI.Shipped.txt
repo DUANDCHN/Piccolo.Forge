@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 Piccolo.Forge.Mvvm.Controls.EditorPanel
 Piccolo.Forge.Mvvm.Controls.EditorPanel.EditorPanel() -> void
 Piccolo.Forge.Mvvm.Controls.EditorPanel.EditorPanel(string! id) -> void
@@ -111,3 +111,10 @@ static Piccolo.Forge.Mvvm.ForgeLayoutSerializer.TryRead(System.Xml.Linq.XElement
 static Piccolo.Forge.Mvvm.ForgeLayoutSerializer.Write(Piccolo.Forge.Mvvm.ToolWindowShellViewModel! shell, Piccolo.Forge.Mvvm.EditorAreaViewModel! editor) -> System.Xml.Linq.XElement!
 Piccolo.Forge.Mvvm.ToolWindowViewModel.IconFactory.get -> System.Func<object?>?
 Piccolo.Forge.Mvvm.ToolWindowViewModel.IconFactory.set -> void
+Piccolo.Forge.Mvvm.EditorAreaViewModel.DocumentVisibilityChanged -> System.EventHandler<Piccolo.Forge.Mvvm.EditorTabViewModel!>?
+Piccolo.Forge.Mvvm.EditorTabViewModel.IsVisibleInLayout.get -> bool
+Piccolo.Forge.Mvvm.IEditorVisibilityAware
+Piccolo.Forge.Mvvm.IEditorVisibilityAware.OnEditorVisibilityChanged(bool isVisible) -> void
+Piccolo.Forge.Mvvm.IToolWindowVisibilityAware
+Piccolo.Forge.Mvvm.IToolWindowVisibilityAware.OnToolWindowVisibilityChanged(bool isVisible) -> void
+Piccolo.Forge.Mvvm.ToolWindowViewModel.VisibilityChanged -> System.EventHandler?

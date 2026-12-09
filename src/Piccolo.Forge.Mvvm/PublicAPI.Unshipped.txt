@@ -1,8 +1,1 @@
-﻿#nullable enable
-Piccolo.Forge.Mvvm.EditorAreaViewModel.DocumentVisibilityChanged -> System.EventHandler<Piccolo.Forge.Mvvm.EditorTabViewModel!>?
-Piccolo.Forge.Mvvm.EditorTabViewModel.IsVisibleInLayout.get -> bool
-Piccolo.Forge.Mvvm.IEditorVisibilityAware
-Piccolo.Forge.Mvvm.IEditorVisibilityAware.OnEditorVisibilityChanged(bool isVisible) -> void
-Piccolo.Forge.Mvvm.IToolWindowVisibilityAware
-Piccolo.Forge.Mvvm.IToolWindowVisibilityAware.OnToolWindowVisibilityChanged(bool isVisible) -> void
-Piccolo.Forge.Mvvm.ToolWindowViewModel.VisibilityChanged -> System.EventHandler?
+#nullable enable
