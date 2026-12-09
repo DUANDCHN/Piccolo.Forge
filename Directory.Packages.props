@@ -13,17 +13,17 @@
            8.4 的 partial 属性语法只有**测试**在用，测试以 VersionOverride 钉 8.4.2，不进 nuspec
        抬地板必须带着新的实测依据来改这段注释。 -->
   <ItemGroup>
-    <PackageVersion Include="Avalonia" Version="12.2.0" />
-    <PackageVersion Include="Avalonia.Desktop" Version="12.2.0" />
+    <PackageVersion Include="Avalonia" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
     <!-- DataGrid 已独立发版（最新 12.1.x，无 12.2），地板保持 12.1.0 -->
-    <PackageVersion Include="Avalonia.Controls.DataGrid" Version="12.1.0" />
-    <PackageVersion Include="Avalonia.Controls.ColorPicker" Version="12.2.0" />
-    <PackageVersion Include="Avalonia.Headless" Version="12.2.0" />
-    <PackageVersion Include="Avalonia.Headless.XUnit" Version="12.2.0" />
-    <PackageVersion Include="Avalonia.Skia" Version="12.2.0" />
+    <PackageVersion Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
+    <PackageVersion Include="Avalonia.Controls.ColorPicker" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Headless" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Headless.XUnit" Version="12.2.1" />
+    <PackageVersion Include="Avalonia.Skia" Version="12.2.1" />
   </ItemGroup>
   <ItemGroup>
-    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.2.2" />
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="4.14.0" />
@@ -32,6 +32,6 @@
     <!-- ⚠ xunit.v3 不能升到 4.x：Avalonia.Headless.XUnit 12.2.0 是按 3.2.2 编译的，配 4.x 会在测试发现阶段报 MissingMethodException。 -->
     <PackageVersion Include="xunit.v3" Version="3.2.2" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.9.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
   </ItemGroup>
 </Project>
