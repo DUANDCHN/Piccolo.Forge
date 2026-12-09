@@ -10,6 +10,78 @@ public class EditorMvvmTests
 {
     private sealed class ImageDoc(string id) : EditorPanel(id);
 
+    private sealed class VisibleDoc(string id) : EditorPanel(id), IEditorVisibilityAware
+    {
+        public List<bool> Changes { get; } = [];
+
+        public void OnEditorVisibilityChanged(bool isVisible) => Changes.Add(isVisible);
+    }
+
+    [Fact]
+    public void Visibility_follows_displayed_tabs_even_when_focus_does_not_change()
+    {
+        var editor = new EditorAreaViewModel();
+        var left = new VisibleDoc("left");
+        var right = new VisibleDoc("right");
+        var transitions = new List<(string Id, bool Visible)>();
+        editor.DocumentVisibilityChanged += (_, tab) => transitions.Add((tab.Id, tab.IsVisibleInLayout));
+        var leftTab = editor.Open(left);
+        var rightTab = editor.Open(right);
+        Assert.False(leftTab.IsVisibleInLayout);
+
+        // 拖走当前页，左侧露出，右侧焦点仍处于同一张文档。
+        Assert.True(editor.DropTab(rightTab.Id, editor.Area.CurrentGroup, EditorDropSide.Right));
+        Assert.Same(rightTab, editor.ActiveTab);
+        Assert.True(leftTab.IsVisibleInLayout);
+        Assert.True(rightTab.IsVisibleInLayout);
+
+        editor.Select(leftTab.Id);
+        var rightGroup = editor.Groups[1].Group;
+        Assert.True(editor.Area.MaximizeOrNormalize(rightGroup));
+        Assert.False(editor.Area.MaximizeOrNormalize(rightGroup));
+        Assert.Equal([true, false, true], left.Changes);
+        Assert.Equal([true], right.Changes);
+        Assert.Equal([("left", true), ("left", false), ("right", true), ("left", true)], transitions);
+    }
+
+    [Fact]
+    public void A_shared_split_document_hides_only_after_its_last_viewport_is_closed()
+    {
+        var editor = new EditorAreaViewModel();
+        var content = new VisibleDoc("shared");
+        var tab = editor.Open(content);
+        editor.Area.Split(editor.Area.CurrentGroup, isVertical: false);
+        Assert.All(editor.Groups, group => Assert.Same(tab, group.Selected));
+
+        // 关闭第一份仍保留文档身份与可见状态，宿主也不会提前释放其内容。
+        var closed = new List<EditorTabViewModel>();
+        editor.TabClosed += (_, closedTab) => closed.Add(closedTab);
+        Assert.True(editor.Close(tab.Id));
+        Assert.Same(tab, editor.Find(tab.Id));
+        Assert.True(tab.IsVisibleInLayout);
+        Assert.Empty(closed);
+        Assert.Equal([true], content.Changes);
+
+        Assert.True(editor.Close(tab.Id));
+        Assert.False(tab.IsVisibleInLayout);
+        Assert.Equal([tab], closed);
+        Assert.Equal([true, false], content.Changes);
+    }
+
+    [Fact]
+    public void Replacing_content_notifies_both_documents_without_changing_tab_visibility()
+    {
+        var editor = new EditorAreaViewModel();
+        var previous = new VisibleDoc("doc");
+        var replacement = new VisibleDoc("doc");
+        var tab = editor.Open(previous);
+        tab.Content = replacement;
+
+        Assert.True(tab.IsVisibleInLayout);
+        Assert.Equal([true, false], previous.Changes);
+        Assert.Equal([true], replacement.Changes);
+    }
+
     [Fact]
     public void Opening_a_panel_takes_its_identity_from_the_panel()
     {

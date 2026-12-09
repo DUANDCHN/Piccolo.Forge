@@ -109,7 +109,24 @@ public sealed class ToolWindowViewModel : ForgeObservableObject
             return _content;
         }
 
-        set => SetProperty(ref _content, value);
+        set
+        {
+            var previous = _content;
+            if (ReferenceEquals(previous, value))
+            {
+                return;
+            }
+
+            // 内容可能是在面板打开后才由工厂创建的，给新实例补发当前状态。
+            _content = value;
+            if (IsOpen && previous is IToolWindowVisibilityAware previousAware)
+            {
+                previousAware.OnToolWindowVisibilityChanged(false);
+            }
+
+            NotifyContentVisibility();
+            OnPropertyChanged(nameof(Content));
+        }
     }
 
     private Func<object?>? _contentFactory;
@@ -140,7 +157,32 @@ public sealed class ToolWindowViewModel : ForgeObservableObject
     public bool IsOpen
     {
         get => _isOpen;
-        internal set => SetProperty(ref _isOpen, value);
+        internal set
+        {
+            if (_isOpen == value)
+            {
+                return;
+            }
+
+            // 先通知现有实例。属性订阅者随后读取 Content 时可能才创建新实例，
+            // 新实例由 Content setter 接收一次当前状态。
+            _isOpen = value;
+            NotifyContentVisibility();
+            OnPropertyChanged(nameof(IsOpen));
+            VisibilityChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <summary>工具窗口在 Forge 布局中展示或隐藏时触发，结果可从 <see cref="IsOpen"/> 读取。</summary>
+    public event EventHandler? VisibilityChanged;
+
+    /// <summary>同步已创建内容的状态，隐藏面板的可见性更新不得触发按需工厂。</summary>
+    private void NotifyContentVisibility()
+    {
+        if (_content is IToolWindowVisibilityAware aware)
+        {
+            aware.OnToolWindowVisibilityChanged(IsOpen);
+        }
     }
 
     /// <summary>是不是当前活跃的那个（决定条带按钮与标题条的高亮）。</summary>

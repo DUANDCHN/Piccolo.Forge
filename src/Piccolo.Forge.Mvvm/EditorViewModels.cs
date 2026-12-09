@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Xml.Linq;
 using Piccolo.Forge.Model;
 
@@ -17,6 +18,7 @@ public sealed class EditorTabViewModel : ForgeObservableObject
     private object? _icon;
     private object? _content;
     private bool _isSelected;
+    private bool _isVisibleInLayout;
     private bool _isPinned;
     private bool _isPreview;
     private bool _isCloseable = true;
@@ -60,6 +62,13 @@ public sealed class EditorTabViewModel : ForgeObservableObject
     {
         get => _isSelected;
         internal set => SetProperty(ref _isSelected, value);
+    }
+
+    /// <summary>此文档是否至少在一个组中作为当前页展示。</summary>
+    public bool IsVisibleInLayout
+    {
+        get => _isVisibleInLayout;
+        internal set => SetProperty(ref _isVisibleInLayout, value);
     }
 
     /// <summary>固定住了 —— 永远不会被上限挤掉。</summary>
@@ -200,6 +209,8 @@ public sealed class EditorAreaViewModel : ForgeObservableObject
     private readonly Dictionary<EditorGroup, EditorGroupViewModel> _groupsByModel = [];
     private readonly ObservableCollection<EditorGroupViewModel> _groups = [];
     private EditorTabViewModel? _activeTab;
+    private HashSet<EditorTabViewModel> _visibleTabs = [];
+    private HashSet<IEditorVisibilityAware> _visibleContents = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>建一个编辑区 VM。</summary>
     /// <param name="area">底下的模型；不给就新建一个空的。</param>
@@ -233,7 +244,9 @@ public sealed class EditorAreaViewModel : ForgeObservableObject
                 return;
             }
 
-            if (_tabsById.Remove(e.Tab.Id, out var vm))
+            // 分屏可共享同一个标签 VM。关掉一份视口时，其他组仍持有文档。
+            if (!Area.Groups.Any(group => group.Tabs.Any(tab => tab.Id == e.Tab.Id))
+                && _tabsById.Remove(e.Tab.Id, out var vm))
             {
                 TabClosed?.Invoke(this, vm);
             }
@@ -281,6 +294,10 @@ public sealed class EditorAreaViewModel : ForgeObservableObject
     /// </para>
     /// </remarks>
     public event EventHandler<EditorTabViewModel?>? ActiveTabChanged;
+
+    /// <summary>当文档在此编辑区首次露出或最后一个可见视口隐藏时触发。</summary>
+    /// <remarks>通过标签页的 <see cref="EditorTabViewModel.IsVisibleInLayout"/> 读取结果。</remarks>
+    public event EventHandler<EditorTabViewModel>? DocumentVisibilityChanged;
 
     /// <summary>当前活动的那一页；没有则 <see langword="null"/>。</summary>
     public EditorTabViewModel? ActiveTab
@@ -577,7 +594,68 @@ public sealed class EditorAreaViewModel : ForgeObservableObject
             }
         }
 
+        SyncVisibility();
         RaiseActiveTabChanged();
+    }
+
+    private void SyncVisibility()
+    {
+        // ForgeEditorControl 用每组的 Selected 渲染内容。分屏比例的两个极值仍保留
+        // 另一侧的视口（EditorWindow.kt:549），因此每个组都参与可见性判定。
+        var next = _groups.Select(group => group.Selected).OfType<EditorTabViewModel>().ToHashSet();
+        var hidden = _visibleTabs.Except(next).ToArray();
+        var shown = next.Except(_visibleTabs).ToArray();
+        _visibleTabs = next;
+
+        foreach (var tab in hidden)
+        {
+            tab.PropertyChanged -= OnVisibleTabChanged;
+            tab.IsVisibleInLayout = false;
+        }
+
+        foreach (var tab in shown)
+        {
+            tab.PropertyChanged += OnVisibleTabChanged;
+            tab.IsVisibleInLayout = true;
+        }
+
+        SyncVisibleContents();
+
+        // 整批状态生效后再广播，让监听方在回调中读到完整布局。
+        foreach (var tab in hidden.Concat(shown))
+        {
+            DocumentVisibilityChanged?.Invoke(this, tab);
+        }
+    }
+
+    private void OnVisibleTabChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // 恢复存档或替换内容时，标签可能已经可见，新内容仍需收到通知。
+        if (e.PropertyName == nameof(EditorTabViewModel.Content))
+        {
+            SyncVisibleContents();
+        }
+    }
+
+    private void SyncVisibleContents()
+    {
+        // 同一内容可被多个视口展示，最后一个视口隐藏时才暂停。
+        var next = new HashSet<IEditorVisibilityAware>(
+            _visibleTabs.Select(tab => tab.Content).OfType<IEditorVisibilityAware>(),
+            ReferenceEqualityComparer.Instance);
+        var hidden = _visibleContents.Where(content => !next.Contains(content)).ToArray();
+        var shown = next.Where(content => !_visibleContents.Contains(content)).ToArray();
+        _visibleContents = next;
+
+        foreach (var content in hidden)
+        {
+            content.OnEditorVisibilityChanged(false);
+        }
+
+        foreach (var content in shown)
+        {
+            content.OnEditorVisibilityChanged(true);
+        }
     }
 
     private void RaiseActiveTabChanged()
