@@ -16,6 +16,7 @@ namespace Piccolo.Forge.Avalonia;
 public sealed class ForgeFloatingToolWindow
 {
     private readonly Window _window;
+    private FloatingBounds? _normalBounds;
 
     /// <summary>
     /// 建一个外部形态的宿主窗口。
@@ -48,6 +49,7 @@ public sealed class ForgeFloatingToolWindow
             // 宿主给了窗体（比如整套自绘 chrome 的那种）：只填标题和内容，
             // chrome 长什么样、有哪几个系统按钮，全归宿主 —— 库不越界改它。
             _window = host;
+            TrackNormalBounds();
             _window.Title = ComposeTitle(type, toolWindowTitle, projectName);
             _window.Content = content;
 
@@ -89,7 +91,29 @@ public sealed class ForgeFloatingToolWindow
                 ? WindowDecorations.BorderOnly
                 : WindowDecorations.Full,
         };
+        TrackNormalBounds();
     }
+
+    // Native restore may complete asynchronously. Never unmaximize a closing window to measure it.
+    private void TrackNormalBounds()
+    {
+        if (Type == ToolWindowType.Windowed)
+        {
+            _window.PositionChanged += (_, _) => RememberNormalBounds();
+            _window.Resized += (_, _) => RememberNormalBounds();
+        }
+    }
+
+    private void RememberNormalBounds()
+    {
+        if (_window.WindowState == WindowState.Normal && _window.Width > 0 && _window.Height > 0)
+        {
+            _normalBounds = CurrentBounds();
+        }
+    }
+
+    private FloatingBounds CurrentBounds() => new(
+        _window.Position.X, _window.Position.Y, (int)_window.Width, (int)_window.Height);
 
     /// <summary>形态。</summary>
     public ToolWindowType Type { get; }
@@ -140,11 +164,17 @@ public sealed class ForgeFloatingToolWindow
             bounds = FloatingBoundsResolver.CenterOn(bounds, ideFrame);
         }
 
+        SetNormalBounds(bounds);
+        return bounds;
+    }
+
+    // Seed the restore rectangle before Show, even if no resize event is raised.
+    internal void SetNormalBounds(FloatingBounds bounds)
+    {
         _window.Position = new PixelPoint(bounds.X, bounds.Y);
         _window.Width = bounds.Width;
         _window.Height = bounds.Height;
-
-        return bounds;
+        _normalBounds = bounds;
     }
 
     /// <summary>
@@ -152,7 +182,7 @@ public sealed class ForgeFloatingToolWindow
     /// </summary>
     /// <remarks>
     /// 对应 <c>ToolWindowManagerDecorators.kt:52-75 · saveFloatingOrWindowedState</c>：
-    /// WINDOWED **最大化时要先退出最大化再取 bounds**，否则存下来的是屏幕尺寸。
+    /// Preserve the normal rectangle separately from the maximized state.
     /// </remarks>
     /// <param name="info">要更新的窗口状态。</param>
     /// <returns>更新后的窗口状态。</returns>
@@ -161,16 +191,7 @@ public sealed class ForgeFloatingToolWindow
         ArgumentNullException.ThrowIfNull(info);
 
         var maximized = Type == ToolWindowType.Windowed && _window.WindowState == WindowState.Maximized;
-        if (maximized)
-        {
-            _window.WindowState = WindowState.Normal;
-        }
-
-        var bounds = new FloatingBounds(
-            _window.Position.X,
-            _window.Position.Y,
-            (int)_window.Width,
-            (int)_window.Height);
+        var bounds = maximized ? _normalBounds ?? info.FloatingBounds ?? CurrentBounds() : CurrentBounds();
 
         return info with
         {

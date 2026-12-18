@@ -2261,6 +2261,12 @@ public partial class ForgeControl : TemplatedControl
         {
             external.Window.Show();
         }
+
+        // Show at the normal location first so the OS maximizes on the correct monitor.
+        if (info.Type == ToolWindowType.Windowed && info.IsMaximized)
+        {
+            external.Window.WindowState = WindowState.Maximized;
+        }
     }
 
     /// <summary>
@@ -2294,8 +2300,23 @@ public partial class ForgeControl : TemplatedControl
             ? new FloatingBounds(area.X, area.Y, area.Width, area.Height)
             : ideFrame;
 
+        // Check individual work areas, never the virtual desktop rectangle (it can contain gaps).
+        external.Window.WindowStartupLocation = WindowStartupLocation.Manual;
+        var areas = owner?.Screens.All.Select(s => (s.WorkingArea, s.Scaling)) ?? [];
+        if (info.FloatingBounds is { } saved && IsOnDesktop(saved, areas))
+        {
+            external.SetNormalBounds(saved);
+            return;
+        }
+
         external.ApplyBounds(info.FloatingBounds, screen, ideFrame, fallback);
     }
+
+    // Positions use desktop pixels, dimensions use logical units at the target display's scale.
+    internal static bool IsOnDesktop(FloatingBounds bounds, IEnumerable<(PixelRect Area, double Scale)> screens)
+        => bounds.Width > 0 && bounds.Height > 0 && screens.Any(s =>
+            bounds.X < s.Area.Right && bounds.Y < s.Area.Bottom &&
+            bounds.X + bounds.Width * s.Scale > s.Area.X && bounds.Y + bounds.Height * s.Scale > s.Area.Y);
 
     /// <summary>收掉某个工具窗口的外部宿主窗口，把面板宿主还回来。</summary>
     private void CloseExternal(string id)

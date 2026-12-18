@@ -26,6 +26,55 @@ namespace Piccolo.Forge.Tests;
 /// </remarks>
 public class ViewModeTests
 {
+    // Simulate negative origins, a mixed-DPI display and a disconnected display.
+    [Theory]
+    [InlineData(-1600, 100, true)]
+    [InlineData(2100, 100, true)]
+    [InlineData(2100, -500, true)]
+    [InlineData(2100, -700, false)]
+    [InlineData(4700, 100, false)]
+    public void Restore_only_on_connected_displays(int x, int y, bool visible)
+    {
+        var saved = new FloatingBounds(x, y, 420, 360);
+        Assert.Equal(visible, ForgeControl.IsOnDesktop(saved,
+            [(new PixelRect(0, 0, 1920, 1080), 1d), (new PixelRect(-1920, 0, 1920, 1080), 1d),
+             (new PixelRect(1920, 0, 2560, 1440), 1.5d)]));
+    }
+
+    // The stripe hides and recreates the native host. Restore its state after placement.
+    [AvaloniaFact]
+    public void Stripe_reopens_maximized_window_with_normal_bounds()
+    {
+        var (window, frame, shell, _) = Build();
+        var id = "相机列表";
+        shell.Manager.SetType(id, ToolWindowType.Windowed);
+        Pump(window);
+        var host = frame.ExternalWindows.Single().Window;
+        host.Position = new PixelPoint(120, 140);
+        host.Width = 420;
+        host.Height = 360;
+        Pump(window);
+        host.WindowState = WindowState.Maximized;
+        // Simulate native geometry updates after maximizing.
+        host.Position = new PixelPoint(0, 0);
+        host.Width = 1024;
+        host.Height = 768;
+        Pump(window);
+        shell.Manager.Hide(id);
+        Pump(window);
+        Assert.Empty(frame.ExternalWindows);
+        shell.Manager.Activate(id);
+        Pump(window);
+        var reopened = frame.ExternalWindows.Single().Window;
+        Assert.Equal(WindowState.Maximized, reopened.WindowState);
+        reopened.WindowState = WindowState.Normal;
+        Pump(window);
+        Assert.Equal(new PixelPoint(120, 140), reopened.Position);
+        Assert.Equal(420, reopened.Width);
+        Assert.Equal(360, reopened.Height);
+        window.Close();
+    }
+
     /// <summary>关闭外部窗口后再次从侧栏激活，应恢复最后的位置与尺寸。</summary>
     [AvaloniaTheory]
     [InlineData(ToolWindowType.Floating)]
