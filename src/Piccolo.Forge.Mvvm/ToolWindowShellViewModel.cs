@@ -22,6 +22,9 @@ public sealed class ToolWindowShellViewModel : ForgeObservableObject
     private readonly ObservableCollection<ToolWindowViewModel> _toolWindows = [];
     private readonly Dictionary<(StripeSide Side, StripeGroup Group), ObservableCollection<ToolWindowViewModel>> _groups = [];
 
+    // 只读包装会订阅源集合的两个事件，按组与源集合共用生命周期，避免刷新条带时积累订阅。
+    private readonly Dictionary<(StripeSide Side, StripeGroup Group), ReadOnlyObservableCollection<ToolWindowViewModel>> _groupViews = [];
+
     private bool _showToolWindowNames;
 
     /// <summary>用一个管理器建外壳 VM。</summary>
@@ -35,7 +38,9 @@ public sealed class ToolWindowShellViewModel : ForgeObservableObject
         {
             foreach (var group in new[] { StripeGroup.Top, StripeGroup.Bottom })
             {
-                _groups[(side, group)] = [];
+                var items = new ObservableCollection<ToolWindowViewModel>();
+                _groups[(side, group)] = items;
+                _groupViews[(side, group)] = new(items);
             }
         }
 
@@ -225,7 +230,7 @@ public sealed class ToolWindowShellViewModel : ForgeObservableObject
     /// <param name="group">哪一组。</param>
     /// <returns>该组的工具窗口。</returns>
     public ReadOnlyObservableCollection<ToolWindowViewModel> GetGroup(StripeSide side, StripeGroup group)
-        => new(_groups[(side, group)]);
+        => _groupViews[(side, group)];
 
     /// <summary>打开（并激活）一个工具窗口。</summary>
     /// <param name="id">工具窗口 id。</param>

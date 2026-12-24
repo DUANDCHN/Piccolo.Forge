@@ -77,10 +77,13 @@ public class MvvmTests
         var leftBottom = shell.GetGroup(StripeSide.Left, StripeGroup.Bottom);
         var rightBottom = shell.GetGroup(StripeSide.Right, StripeGroup.Bottom);
         Assert.Contains(vm, leftBottom);
+        Assert.Same(leftBottom, shell.GetGroup(StripeSide.Left, StripeGroup.Bottom));
 
         shell.MoveTo("Terminal", ToolWindowAnchor.Bottom, isSplit: true);
 
-        Assert.DoesNotContain(vm, shell.GetGroup(StripeSide.Left, StripeGroup.Bottom));
+        Assert.DoesNotContain(vm, leftBottom);
+        Assert.Contains(vm, rightBottom);
+        Assert.Same(rightBottom, shell.GetGroup(StripeSide.Right, StripeGroup.Bottom));
         Assert.Contains(vm, shell.GetGroup(StripeSide.Right, StripeGroup.Bottom));
 
         // 同一个实例挪过去的，不是重新造的
