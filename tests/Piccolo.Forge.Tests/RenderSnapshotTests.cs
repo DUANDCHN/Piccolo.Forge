@@ -23,6 +23,75 @@ public class RenderSnapshotTests
     private static string OutputDirectory =>
         Environment.GetEnvironmentVariable("FORGE_SNAPSHOT_DIR") ?? Path.Combine(Path.GetTempPath(), "forge-snapshots");
 
+    /// <summary>用含直达项、相邻分类和图标的真实弹窗检查多级展开时的文字、箭头和选中态。</summary>
+    [AvaloniaTheory]
+    [InlineData(ForgeThemeFamily.Islands, true)]
+    [InlineData(ForgeThemeFamily.ExpUi, false)]
+    public void Render_nested_more_menu(ForgeThemeFamily family, bool dark)
+    {
+        using var theme = ForgeThemeScope.Use(family);
+        var shell = new ToolWindowShellViewModel();
+        var paths = new Dictionary<string, ForgeMoreMenuPath>();
+        // 模拟宿主的分类数据，库本身不预置行业分类或业务图标。
+        void Add(string title, Geometry icon, params string[] groups)
+        {
+            var vm = shell.Add(title, title, ToolWindowAnchor.Left, icon: icon);
+            shell.Close(vm.Id, removeFromStripe: true);
+            paths.Add(vm.Id, new(groups.Select(name => new ForgeMoreMenuGroup(name)).ToArray()));
+        }
+
+        shell.Add("Camera", "相机列表", ToolWindowAnchor.Left, icon: ForgeIcons.Camera);
+        Add("设备拓扑", ForgeIcons.Structure);
+        Add("直方图", ForgeIcons.Chart, "分析工具", "图像分析");
+        Add("测量结果", ForgeIcons.TodoList, "分析工具", "光斑分析");
+        Add("能量曲线", ForgeIcons.Chart, "分析工具", "光斑分析", "光型与能量");
+        Add("光斑参考对比", ForgeIcons.Find, "分析工具", "光斑分析", "光型与能量");
+        Add("光束对准", ForgeIcons.Debug, "分析工具", "光斑分析", "对准与稳定性");
+        Add("平场校正", ForgeIcons.Settings, "处理与校正");
+        Add("采集状态", ForgeIcons.Camera, "采集诊断");
+        Add("测量记录", ForgeIcons.Database, "记录与报告");
+
+        var frame = new ForgeControl
+        {
+            Appearance = ForgeAppearance.Default with { Family = family },
+            MoreMenuPathSelector = id => paths.GetValueOrDefault(id),
+            Shell = shell,
+        };
+        var window = new Window { Width = 680, Height = 290, Content = frame,
+            RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var more = Assert.Single(frame.LeftToolbar.TopGroup.Children.OfType<ForgeMoreButton>());
+            var menu = Assert.IsType<MenuFlyout>(more.Flyout);
+            menu.ShowAt(more);
+            Dispatcher.UIThread.RunJobs();
+            var level = menu.ItemsSource!.OfType<MenuItem>();
+            foreach (var title in new[] { "分析工具", "光斑分析", "光型与能量" })
+            {
+                var group = Assert.Single(level, item => Equals(item.Header, title));
+                group.IsSelected = true;
+                group.IsSubMenuOpen = true;
+                Dispatcher.UIThread.RunJobs();
+                level = group.Items.OfType<MenuItem>();
+            }
+            Assert.Collection(level, CheckIcon, CheckIcon);
+            static void CheckIcon(MenuItem item)
+            {
+                var icon = Assert.IsType<ForgeGeometryIcon>(item.Icon);
+                Assert.True(icon.Bounds.Width > 0 && icon.Bounds.Height > 0);
+                Assert.NotNull(icon.Brush);
+                Assert.Equal(item.Foreground, icon.Brush);
+            }
+            using var bitmap = window.CaptureRenderedFrame();
+            Assert.NotNull(bitmap);
+            Directory.CreateDirectory(OutputDirectory);
+            bitmap.Save(Path.Combine(OutputDirectory, $"forge-more-{family}.png"), new PngBitmapEncoderOptions());
+        }
+        finally { window.Close(); }
+    }
+
     /// 编辑区：两个标签页 + 一次竖分屏。
     private static Control BuildEditor(ForgePalette palette, string themeName)
     {

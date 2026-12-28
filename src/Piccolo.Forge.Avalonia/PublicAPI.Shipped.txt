@@ -1255,3 +1255,16 @@ static readonly Piccolo.Forge.Avalonia.ForgeTimeBox.SelectedTimeProperty -> Aval
 static readonly Piccolo.Forge.Avalonia.ForgeTimeBox.SeparatorProperty -> Avalonia.StyledProperty<string!>!
 static readonly Piccolo.Forge.Avalonia.ForgeTimeBox.ShowSecondsProperty -> Avalonia.StyledProperty<bool>!
 static readonly Piccolo.Forge.Avalonia.ForgeTimeBox.TextProperty -> Avalonia.StyledProperty<string?>!
+Piccolo.Forge.Avalonia.ForgeControl.MoreMenuPathSelector.get -> System.Func<string!, Piccolo.Forge.Avalonia.ForgeMoreMenuPath?>?
+Piccolo.Forge.Avalonia.ForgeControl.MoreMenuPathSelector.set -> void
+Piccolo.Forge.Avalonia.ForgeMoreMenuGroup
+Piccolo.Forge.Avalonia.ForgeMoreMenuGroup.ForgeMoreMenuGroup(string! title, int order = 0, string? key = null, bool separatorBefore = false) -> void
+Piccolo.Forge.Avalonia.ForgeMoreMenuGroup.Key.get -> string!
+Piccolo.Forge.Avalonia.ForgeMoreMenuGroup.Order.get -> int
+Piccolo.Forge.Avalonia.ForgeMoreMenuGroup.SeparatorBefore.get -> bool
+Piccolo.Forge.Avalonia.ForgeMoreMenuGroup.Title.get -> string!
+Piccolo.Forge.Avalonia.ForgeMoreMenuPath
+Piccolo.Forge.Avalonia.ForgeMoreMenuPath.ForgeMoreMenuPath(System.Collections.Generic.IReadOnlyList<Piccolo.Forge.Avalonia.ForgeMoreMenuGroup!>! groups, int order = 0, bool separatorBefore = false) -> void
+Piccolo.Forge.Avalonia.ForgeMoreMenuPath.Groups.get -> System.Collections.Generic.IReadOnlyList<Piccolo.Forge.Avalonia.ForgeMoreMenuGroup!>!
+Piccolo.Forge.Avalonia.ForgeMoreMenuPath.Order.get -> int
+Piccolo.Forge.Avalonia.ForgeMoreMenuPath.SeparatorBefore.get -> bool

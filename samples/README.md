@@ -23,6 +23,12 @@ dotnet run --project samples/Piccolo.Forge.Sample.Islands    # 外壳（Islands 
 dotnet run --project samples/Piccolo.Forge.Sample.Mvvm       # MVVM 接法
 ```
 
+## 在外壳示例中查看多级菜单
+
+运行 `Sample.ExpUi` 或 `Sample.Islands`，在条带上分别右键移除 Commit、Version Control 和 Terminal。
+点击「…」展开 Tools，Terminal 可以直接打开，Commit 和 Version Control 在下一层 Version Control 中。
+依次打开这两个窗口，再次查看「…」，空分类会自动消失。示例代码见 [ShellDemo.cs](Piccolo.Forge.Sample.Shared/ShellDemo.cs)。
+
 ## `Sample.Mvvm` 演示什么
 
 外壳示例的视图解析刻意从简（直接塞控件）；本示例演示**宿主该怎么组织代码**，

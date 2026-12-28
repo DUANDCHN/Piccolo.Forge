@@ -55,6 +55,17 @@ public static class ShellDemo
             Appearance = ForgeAppearance.Default with { Family = family },
         };
 
+        // 从边栏移除工具窗口后，点「…」查看不同深度的分类。未分类的窗口仍可直接打开。
+        var tools = new ForgeMoreMenuGroup("Tools", order: 10);
+        var vcs = new ForgeMoreMenuGroup("Version Control");
+        frame.MoreMenuPathSelector = id => id switch
+        {
+            "Commit" => new([tools, vcs], order: 1),
+            "Version Control" => new([tools, vcs], order: 2),
+            "Database" or "Services" => new([tools, new("Data")]),
+            "Terminal" => new([tools], order: -1),
+            _ => null,
+        };
         frame.Attach(shell);
 
         // ④ 视图由**宿主**解析。真实应用里这一步交给 ViewLocator / DataTemplate；

@@ -383,6 +383,16 @@ public partial class ForgeControl : TemplatedControl
     [GeneratedStyledProperty]
     public partial StripeSide MoreButtonSide { get; set; }
 
+    /// <summary>每次展开条带「更多」时，按工具窗口 id 查询其分类路径和排序。</summary>
+    /// <remarks>
+    /// 只查询条带上没有按钮且未显示的窗口。未设置时沿用原有平铺菜单。
+    /// 返回 <see langword="null"/> 的窗口直接列在根菜单，排序值为 0。
+    /// 同一父分类内相同键合并，标题、排序和分隔以布局中首个匹配项为准。
+    /// 分类和窗口在各层按排序值升序排列，相同值沿用布局中首次出现的顺序。
+    /// 宿主可在两次打开之间替换选择器，不需要重新挂接工作台。
+    /// </remarks>
+    public Func<string, ForgeMoreMenuPath?>? MoreMenuPathSelector { get; set; }
+
     /// <summary>
     /// 条带上是否在图标下面显示名字。
     /// </summary>
@@ -546,6 +556,15 @@ public partial class ForgeControl : TemplatedControl
         {
             oldShell.StateChanged -= OnShellStateChanged;
             oldShell.PropertyChanged -= OnShellPropertyChanged;
+
+            // 「更多」的点击操作属于原工作台。更换外壳后，下次同步为新外壳绑定菜单。
+            foreach (var button in _moreButtons.Values)
+            {
+                button.Flyout?.Hide();
+                button.Flyout = null;
+                button.HasHiddenToolWindows = false;
+            }
+            _moreButtons.Clear();
         }
 
         _shell = shell;
@@ -1392,7 +1411,7 @@ public partial class ForgeControl : TemplatedControl
         {
             button = new ForgeMoreButton { Side = side, IsLeftStripe = side == StripeSide.Left };
             // 菜单挂在按钮的 Flyout 上、条目每次打开前重建 —— 两条都是必须的，理由见 ForgeMorePopup.Attach。
-            ForgeMorePopup.Attach(button, _shell!);
+            ForgeMorePopup.Attach(button, _shell!, id => MoreMenuPathSelector?.Invoke(id));
 
             _moreButtons[side] = button;
         }

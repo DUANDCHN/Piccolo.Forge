@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Piccolo.Forge.Model;
 using Piccolo.Forge.Mvvm;
 using Piccolo.Forge.Themes;
@@ -65,7 +66,9 @@ internal static class ForgeMorePopup
     /// </remarks>
     /// <param name="button">条带上那颗「更多」按钮。</param>
     /// <param name="shell">外壳 VM —— 名字与图标都在它那儿，光有 Manager 只拿得到 id。</param>
-    public static void Attach(ForgeMoreButton button, ToolWindowShellViewModel shell)
+    /// <param name="selectPath">宿主按工具窗口 id 选择的分类路径。只在菜单打开时查询。</param>
+    public static void Attach(ForgeMoreButton button, ToolWindowShellViewModel shell,
+        Func<string, ForgeMoreMenuPath?>? selectPath = null)
     {
         ArgumentNullException.ThrowIfNull(button);
         ArgumentNullException.ThrowIfNull(shell);
@@ -86,18 +89,11 @@ internal static class ForgeMorePopup
         {
             // 每次展开读取当前外观，换边或宿主更新配置后也不必重建菜单。
             SyncPlacement();
-            Populate(items, flyout, shell);
+            Populate(items, flyout, shell, selectPath);
         };
         button.Flyout = flyout;
     }
 
-    /// <summary>
-    /// 按当前布局重建菜单条目。
-    /// </summary>
-    /// <remarks>
-    /// <c>Clear</c> 在前：它把上一批菜单项连同宿主的图标控件一起摘下来，
-    /// 下面才挂得上去（理由见 <see cref="Attach"/>）。
-    /// </remarks>
     /// <summary>
     /// 菜单项该画什么图标。
     /// </summary>
@@ -112,58 +108,113 @@ internal static class ForgeMorePopup
     /// 宁可少个图标，也不能抛。
     /// </para>
     /// </remarks>
-    private static object? MenuIcon(ToolWindowViewModel? vm)
+    private static object? MenuIcon(ToolWindowViewModel? vm, MenuItem item)
     {
         if (vm is null) return null;
-        if (vm.IconFactory?.Invoke() is { } made) return made;
-        return vm.Icon is Control ? null : vm.Icon;
+        var icon = vm.IconFactory?.Invoke() ?? (vm.Icon is Control ? null : vm.Icon);
+        if (icon is not Geometry geometry) return icon;
+
+        // 与条带共用描边绘制，避免开放路径被填充。每项独立跟随本级菜单的主题和选中态。
+        return new ForgeGeometryIcon
+        {
+            Icon = geometry,
+            Width = ForgeIcons.ViewBoxSize,
+            Height = ForgeIcons.ViewBoxSize,
+            [!ForgeGeometryIcon.BrushProperty] = item[!MenuItem.ForegroundProperty],
+        };
     }
 
-    /// <param name="items">菜单的条目集合（可观察，改了 presenter 才跟）。</param>
-    /// <param name="flyout">要重建的菜单 —— 条目点中之后要关掉它。</param>
-    /// <param name="shell">外壳 VM。</param>
-    public static void Populate(ObservableCollection<object> items, MenuFlyout flyout, ToolWindowShellViewModel shell)
+    /// <summary>按当前布局重建「更多」菜单。分类是 Forge 的可选宿主扩展，沿用上游的窗口筛选规则。</summary>
+    public static void Populate(ObservableCollection<object> items, MenuFlyout flyout,
+        ToolWindowShellViewModel shell, Func<string, ForgeMoreMenuPath?>? selectPath = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(flyout);
         ArgumentNullException.ThrowIfNull(shell);
 
-        foreach (var stale in items.OfType<MenuItem>())
+        // 上次可能在任意一级收起。先释放旧叶项的控件图标，再调用本轮图标工厂。
+        var stale = new Stack<MenuItem>(items.OfType<MenuItem>());
+        while (stale.TryPop(out var item))
         {
-            stale.Icon = null;
+            item.Icon = null;
+            foreach (var child in item.Items.OfType<MenuItem>()) stale.Push(child);
         }
-
         items.Clear();
 
+        // 只从可选窗口生成分类，因而不会出现空分支。逐段查找，无需解析分隔符或限制路径深度。
+        var root = new MenuLevel(items.Add);
+        var levels = new List<MenuLevel> { root };
         foreach (var id in ResolveItems(shell.Manager.Layout))
         {
-            var vm = shell.Find(id);
-            // ⚠ **不设 MinWidth**，菜单按内容撑。
-            //   上游那个 300（ForgeMetrics.MorePopupMinWidth，MoreSquareStripeButton.kt:106）
-            //   是给 IntelliJ 那一长串英文工具窗口名定的；本软件的名字是「图像对比」这种四个字，
-            //   钉 300 的结果是右边空掉一大片（2026-08-26 宿主实机反馈"有点宽"）。
-            //   那个常量本身留着 —— ForgeMoreButton.ComputePopupOffset 还按它算右条带的弹出位置。
-            var item = new MenuItem
+            var path = selectPath?.Invoke(id);
+            var level = root;
+            if (path is not null)
             {
-                Header = vm?.Title ?? id,
-                Icon = MenuIcon(vm),
-            };
+                foreach (var group in path.Groups)
+                {
+                    level = level.GetOrAddGroup(group, levels);
+                }
+            }
 
-            var toolWindowId = id;
-            item.Click += (_, _) =>
+            level.Add(CreateWindowItem(shell, flyout, id), path?.Order ?? 0, path?.SeparatorBefore ?? false);
+        }
+
+        // 先装配子级，最后才把完整的一级项交给已绑定的弹窗。
+        for (var i = levels.Count - 1; i >= 0; --i) levels[i].Render();
+    }
+
+    /// <summary>仅叶项绑定激活操作。打开分类不创建窗口内容，也不改变条带位置。</summary>
+    private static MenuItem CreateWindowItem(ToolWindowShellViewModel shell, MenuFlyout flyout, string id)
+    {
+        var vm = shell.Find(id);
+        // 菜单按标题撑开，不套用 MoreSquareStripeButton.kt:106 面向长英文工具名的最小宽度。
+        var item = new MenuItem { Header = vm?.Title ?? id };
+        item.Icon = MenuIcon(vm, item);
+        item.Click += (_, _) =>
+        {
+            item.Icon = null;
+            // 先让子菜单完成关闭和焦点归还。若先激活，收起弹窗时的焦点变化会清除新激活的窗口。
+            flyout.Hide();
+            // 展开期间宿主可能已移除该窗口，过期菜单项只负责收起。
+            if (shell.Manager.Layout.GetInfo(id) is { } info)
             {
-                // ⚠ 先把图标从菜单项上摘下来，再把按钮放回条带 —— 同一个控件不能同时
-                //   挂在菜单项和条带按钮上。置 null 是同步摘除，所以必须在 Activate 之前。
-                item.Icon = null;
-
-                // 从弹窗里选中 = 把按钮放回条带并激活
-                var info = shell.Manager.Layout.GetInfo(toolWindowId)!;
                 shell.Manager.Layout.SetInfo(info with { IsShowStripeButton = true });
-                shell.Manager.Activate(toolWindowId);
-                flyout.Hide();
-            };
+                shell.Manager.Activate(id);
+            }
+        };
+        return item;
+    }
 
-            items.Add(item);
+    /// <summary>一次展开中的同级项。分类键只在本级有效，跨分支的同名分类互不影响。</summary>
+    private sealed class MenuLevel(Action<object> append)
+    {
+        private readonly Dictionary<string, MenuLevel> _groups = new(StringComparer.Ordinal);
+        private readonly List<(MenuItem Item, int Order, bool SeparatorBefore)> _entries = [];
+
+        public MenuLevel GetOrAddGroup(ForgeMoreMenuGroup group, List<MenuLevel> levels)
+        {
+            if (_groups.TryGetValue(group.Key, out var existing)) return existing;
+
+            var parent = new MenuItem { Header = group.Title };
+            var child = new MenuLevel(entry => parent.Items.Add(entry));
+            _groups.Add(group.Key, child);
+            levels.Add(child);
+            Add(parent, group.Order, group.SeparatorBefore);
+            return child;
+        }
+
+        public void Add(MenuItem item, int order, bool separatorBefore) => _entries.Add((item, order, separatorBefore));
+
+        public void Render()
+        {
+            // OrderBy 为稳定排序。同序时保留布局顺序，过滤后处在首位的项不显示前导分隔线。
+            var first = true;
+            foreach (var entry in _entries.OrderBy(x => x.Order))
+            {
+                if (!first && entry.SeparatorBefore) append(new Separator());
+                append(entry.Item);
+                first = false;
+            }
         }
     }
 }
