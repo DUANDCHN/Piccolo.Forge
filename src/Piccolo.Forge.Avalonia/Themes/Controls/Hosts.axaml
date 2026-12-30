@@ -217,12 +217,12 @@
     <x:String x:Key="StringManagedFileChooserOverwritePromptConfirmText">Overwrite</x:String>
     <x:String x:Key="StringManagedFileChooserOverwritePromptCancelText">Cancel</x:String>
 
+    <internal:FileSizeStringConverter x:Key="Forge.FileSizeConverter" />
     <ControlTheme x:Key="Forge.ManagedFileChooser" TargetType="dialogs:ManagedFileChooser">
         <Setter Property="Background" Value="{DynamicResource Forge.Window.Background}" />
         <Setter Property="Template">
-            <!-- ⚠ 关掉编译绑定：绑的是 Avalonia 的对话框 VM，两个 DataTemplate 的项类型在这里
-                 拿不到（编译绑定要求逐个 x:DataType）。这是全库唯一一处例外，别照搬到别处。 -->
-            <ControlTemplate x:CompileBindings="False">
+            <!-- 对话框与列表项的数据上下文不同，分别声明类型，避免 AOT 运行时查找属性和命令。 -->
+            <ControlTemplate x:CompileBindings="True" x:DataType="internal:ManagedFileChooserViewModel">
                 <Border Background="{TemplateBinding Background}"
                         BorderBrush="{TemplateBinding BorderBrush}"
                         BorderThickness="{TemplateBinding BorderThickness}"
@@ -276,7 +276,7 @@
                                  ItemsSource="{Binding QuickLinks}"
                                  SelectedIndex="{Binding QuickLinksSelectedIndex}">
                             <ListBox.ItemTemplate>
-                                <DataTemplate>
+                                <DataTemplate x:DataType="internal:ManagedFileChooserItemViewModel">
                                     <TextBlock Text="{Binding DisplayName}" />
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
@@ -308,7 +308,7 @@
                                      SelectedItems="{Binding SelectedItems}"
                                      SelectionMode="{Binding SelectionMode}">
                                 <ListBox.ItemTemplate>
-                                    <DataTemplate>
+                                    <DataTemplate x:DataType="internal:ManagedFileChooserItemViewModel">
                                         <Grid Background="Transparent">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" SharedSizeGroup="Name" />
@@ -319,15 +319,8 @@
                                             <TextBlock Grid.Column="0" Text="{Binding DisplayName}" />
                                             <TextBlock Grid.Column="1" Text="{Binding Modified}" />
                                             <TextBlock Grid.Column="2" Text="{Binding Type}" />
-                                            <TextBlock Grid.Column="3" HorizontalAlignment="Right">
-                                                <TextBlock.Text>
-                                                    <Binding Path="Size">
-                                                        <Binding.Converter>
-                                                            <internal:FileSizeStringConverter />
-                                                        </Binding.Converter>
-                                                    </Binding>
-                                                </TextBlock.Text>
-                                            </TextBlock>
+                                            <TextBlock Grid.Column="3" HorizontalAlignment="Right"
+                                                       Text="{Binding Size, Converter={StaticResource Forge.FileSizeConverter}}" />
                                         </Grid>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
